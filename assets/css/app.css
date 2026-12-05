@@ -1,0 +1,480 @@
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap");
+@import "../vendor/cropper.css";
+@import "../vendor/intl-tel-input.css";
+
+@import "tailwindcss/base";
+@import "tailwindcss/components";
+@import "tailwindcss/utilities";
+
+/* This file is for your main application CSS */
+
+body {
+  font-family: "Plus Jakarta Sans", "Geist", "Avenir Next", "Segoe UI", sans-serif;
+  color: #1f1f1f;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+button,
+nav {
+  font-family: "Geist", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Course content protection. The JS side (Hooks.CaptureGuard in app.js) handles
+   shortcuts and watermarking, and marks its own root .capture-guarded on mount;
+   these rules cover the paths CSS owns.
+
+   Print is the one capture route the platform hands us a real hook for: the
+   browser tells us before it rasterises, so the page is replaced with a notice
+   instead of a printable — and PDF "printers" get the same notice. Scoped to
+   pages that actually host guarded content, so printing an admin report (see
+   .analytics-page below) is untouched. */
+@media print {
+  body:has(.capture-guarded) > * {
+    display: none !important;
+  }
+
+  body:has(.capture-guarded)::after {
+    content: "Course content cannot be printed or saved as PDF.";
+    display: block;
+    padding: 48px;
+    font-family: "Plus Jakarta Sans", sans-serif;
+    font-size: 16px;
+  }
+}
+
+/* Selection is blocked with the pointer too, not only via the copy handler, so
+   dragging across the transcript gives no highlight to right-click on. Form
+   fields stay selectable — learners type answers into the practice questions. */
+.capture-guarded {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.capture-guarded input,
+.capture-guarded textarea,
+.capture-guarded [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Safari/iOS ignore user-select for the long-press "Save Image" sheet. */
+.capture-guarded img,
+.capture-guarded video {
+  -webkit-touch-callout: none;
+}
+
+/* The tail of the lesson scrub bar that the learner has not watched yet. The
+   hatching reads as "not available" the way a flat fill never could, so the
+   no-skipping rule is visible before it is bumped into. */
+.player-locked-region {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(255 255 255 / 0.22) 0 2px,
+    transparent 2px 6px
+  );
+}
+
+/* Analytics is intentionally roomier than the other admin tools: it is a
+   report surface designed to remain legible when projected or exported. */
+.analytics-page {
+  --analytics-shadow: 0 12px 30px rgb(31 31 31 / 0.07);
+}
+
+.analytics-card,
+.analytics-summary > div {
+  border: 0;
+  border-radius: 1.5rem;
+  background: #fff;
+  box-shadow: var(--analytics-shadow);
+}
+
+.analytics-summary > div {
+  min-height: 9.5rem;
+  padding: 1.75rem 1.5rem;
+}
+
+.analytics-summary > div > div > p {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #404040;
+}
+
+.analytics-summary > div > div > span {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 9999px;
+  border-color: #ed681f;
+  background: #fff;
+}
+
+.analytics-summary > div > p:nth-of-type(1) {
+  margin-top: 1rem;
+  font-size: 2.25rem;
+  line-height: 1;
+}
+
+.analytics-summary > div > p:nth-of-type(2) {
+  margin-top: 0.75rem;
+  font-size: 0.95rem;
+  color: #404040;
+}
+
+@media (min-width: 1280px) {
+  .analytics-summary > div:nth-child(3) > p:nth-of-type(1) {
+    font-size: 2rem;
+  }
+}
+
+/* One-shot appearance for content that arrives asynchronously (e.g. a
+   generated thumbnail); not for interactive/repeatable state changes. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 300ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Login form is phx-update="ignore" (kept plain so password managers/
+   autofill behave correctly), so its submit button can't react to a
+   LiveView-driven "valid?" assign — this reads the same "has content"
+   signal client-side instead, once both fields have been typed into. */
+#login_form:has(input[name="user[email]"]:not(:placeholder-shown)):has(
+    input[name="user[password]"]:not(:placeholder-shown)
+  )
+  button[type="submit"] {
+  @apply bg-dark text-white;
+}
+
+/* ==========================================
+   Collapsible Sidebar (admin + learner areas)
+   ========================================== */
+.app-sidebar {
+  transition: width 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.app-sidebar.is-collapsed {
+  width: 5rem !important;
+}
+
+.app-sidebar .sidebar-label {
+  display: inline-block;
+  max-width: 12rem;
+  opacity: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    max-width 200ms ease,
+    opacity 120ms ease;
+}
+
+.app-sidebar.is-collapsed .sidebar-label {
+  max-width: 0;
+  opacity: 0;
+}
+
+/* Collapsed sidebar has no room for the numbered badge — a plain dot
+   still signals unread notifications at a glance. */
+.app-sidebar.is-collapsed .sidebar-notification-count {
+  display: none;
+}
+
+.app-sidebar.is-collapsed .sidebar-notification-dot {
+  display: block;
+}
+
+.app-sidebar.is-collapsed .sidebar-row {
+  gap: 0;
+}
+
+.app-sidebar.is-collapsed a,
+.app-sidebar.is-collapsed .sidebar-row,
+.app-sidebar.is-collapsed .sidebar-header {
+  justify-content: center;
+}
+
+.app-sidebar .sidebar-toggle-icon {
+  transition: transform 200ms ease;
+}
+
+.app-sidebar .sidebar-tooltip {
+  display: none;
+}
+
+.app-sidebar.is-collapsed .group:hover .sidebar-tooltip {
+  display: block;
+}
+
+.app-sidebar.is-collapsed .sidebar-toggle-icon {
+  transform: rotate(180deg);
+}
+
+/* ==========================================
+   Theme Variables & Custom Date Picker CSS
+   ========================================== */
+:root {
+  --cal-bg-popover: #ffffff;
+  --cal-border: #e5e7eb;
+  --cal-text-main: #1f1f1f;
+  --cal-text-muted: #737373;
+  --cal-text-disabled: #d4d4d4;
+  --cal-hover-bg: #f5f5f5;
+  --cal-selected-bg: #ed681f;
+  --cal-selected-text: #ffffff;
+  --cal-today-border: #ed681f;
+}
+
+/* Popover Surface */
+.calendar-popover {
+  background-color: var(--cal-bg-popover);
+  border: 1px solid var(--cal-border);
+  color: var(--cal-text-main);
+}
+
+/* Control Pills & Nav Buttons */
+.cal-nav-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--cal-text-main);
+  font-size: 18px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.cal-nav-btn:hover {
+  background-color: var(--cal-hover-bg);
+}
+
+/* Month / Year Select Pill Trigger */
+.cal-select-trigger {
+  border: 1px solid var(--cal-border);
+  border-radius: 8px;
+  color: var(--cal-text-main);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 10px;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cal-select-trigger:hover {
+  background-color: var(--cal-hover-bg);
+}
+
+/* Day Cell Pill */
+.cal-day-cell {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  margin: 0 auto;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--cal-text-main);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.cal-day-cell:not(:disabled):hover,
+.cal-month-cell:not(:disabled):hover,
+.cal-year-cell:hover {
+  background-color: var(--cal-hover-bg);
+}
+
+.cal-day-cell.is-selected,
+.cal-month-cell.is-selected,
+.cal-year-cell.is-selected {
+  background-color: var(--cal-selected-bg) !important;
+  color: var(--cal-selected-text) !important;
+  font-weight: 600;
+}
+
+.cal-day-cell.is-today {
+  border-color: var(--cal-today-border);
+}
+
+.cal-day-cell:disabled,
+.cal-month-cell:disabled {
+  color: var(--cal-text-disabled);
+  cursor: not-allowed;
+}
+
+/* Month & Year Selection Cells */
+.cal-month-cell,
+.cal-year-cell {
+  padding: 10px 0;
+  border: none;
+  border-radius: 9999px;
+  font-size: 13px;
+  color: var(--cal-text-main);
+  background: transparent;
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 120ms ease;
+}
+
+/* Year List Container */
+.cal-years-grid {
+  position: relative;
+  max-height: 220px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 2px;
+}
+
+/* ==========================================
+   International phone input (intl-tel-input)
+   ========================================== */
+/* The plugin ships an inline-block wrapper; the signup form wants it to fill
+   the row and the <input> to match the other auth fields. */
+.iti {
+  display: block;
+  width: 100%;
+}
+
+.iti__tel-input {
+  width: 100%;
+  border-radius: 0.5rem;
+  border: 1px solid rgb(0 0 0 / 0.15);
+  background: #fff;
+  padding: 0.75rem 0.875rem;
+  font-weight: 500;
+  color: #1f1f1f;
+  outline: none;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.iti__tel-input:focus {
+  border-color: #ed681f;
+  box-shadow: 0 0 0 4px rgb(237 104 31 / 0.1);
+}
+
+/* Client-side "doesn't look valid yet" hint — the server still re-validates. */
+.phone-field.phone-invalid .iti__tel-input {
+  border-color: #fb7185;
+}
+
+/* ==========================================
+   Product tour (driver.js) — InsightsAfrika look & feel
+   ========================================== */
+.driver-popover,
+.driver-popover *,
+.driver-popover button {
+  font-family: "Plus Jakarta Sans", "Geist", ui-sans-serif, system-ui, sans-serif;
+}
+
+.driver-popover {
+  border-radius: 1rem;
+  color: #404040;
+}
+
+.driver-popover-title {
+  color: #1f1f1f;
+}
+
+.driver-popover-progress-text {
+  color: #a3a3a3;
+}
+
+.driver-popover-navigation-btns button {
+  border-radius: 9999px;
+  border: 1px solid rgb(31 31 31 / 0.15);
+  background: #ffffff;
+  color: #1f1f1f;
+  font-weight: 500;
+}
+
+.driver-popover-navigation-btns button:hover {
+  background: #f6ddcf;
+  color: #ed681f;
+}
+
+/* driver.js product tour — "Skip tour" control added to every popover footer */
+.driver-popover .driver-tour-skip {
+  margin-right: auto;
+  background: none;
+  border: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  color: #737373;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.driver-popover .driver-tour-skip:hover {
+  color: #1f1f1f;
+}
+
+/* Hide scrollbar for Chrome, Safari, Opera, Edge, and Firefox */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Public Insights Afrika site: typography mirrors the original index page. */
+.insights-home {
+  font-family: "Plus Jakarta Sans", "Geist", ui-sans-serif, system-ui, sans-serif;
+}
+
+.insights-home h1,
+.insights-home h2,
+.insights-home h3,
+.insights-home nav,
+.insights-home a,
+.insights-home button {
+  font-family: "Geist", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Shared authenticated product chrome, derived from the public index design. */
+.insights-app .app-sidebar {
+  border-color: rgb(31 31 31 / 0.1);
+}
+
+.insights-app .sidebar-header {
+  background: #d7daee;
+  border-bottom: 1px solid rgb(31 31 31 / 0.08);
+}
+
+.insights-app main h1,
+.insights-app main h2,
+.insights-app main h3 {
+  letter-spacing: -0.02em;
+}
+
+.insights-app :is(input, textarea, select):focus {
+  border-color: #ed681f;
+  --tw-ring-color: rgb(237 104 31 / 0.15);
+}

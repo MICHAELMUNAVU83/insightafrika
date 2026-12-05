@@ -1,0 +1,189 @@
+# This file is responsible for configuring your application
+# and its dependencies with the aid of the Config module.
+#
+# This configuration file is loaded before any dependency and
+# is restricted to this project.
+
+# General application configuration
+import Config
+
+config :insights_afrika, :brand,
+  name: "Insights Afrika Lab",
+  short_name: "Insights Afrika",
+  tagline: "Evidence, Learning & Impact",
+  support_email: "hello@insightsafrika.com",
+  website_url: "https://insightsafrika.com",
+  certificate_issuer: "Insights Afrika Lab"
+
+config :insights_afrika,
+  ecto_repos: [InsightsAfrika.Repo],
+  generators: [timestamp_type: :utc_datetime],
+  payment_provider: InsightsAfrika.Paystack,
+  media_provider: InsightsAfrika.Media.Cloudflare,
+  storage_provider: InsightsAfrika.Storage.R2,
+  # Max referral attributions credited to one referrer per rolling 24h.
+  referral_daily_cap: 25,
+  certificate_renderer: InsightsAfrika.Certificates.Renderer.ChromicPdf,
+  receipt_renderer: InsightsAfrika.Receipts.Renderer.ChromicPdf,
+  # Start the headless-Chrome pool by default; test disables it and dev may.
+  start_chromic_pdf: true,
+  chromic_pdf_options: [
+    # 1300x919 matches the certificate's A4-landscape ratio, for screenshots.
+    chrome_args: "--window-size=1300,1062 --force-device-scale-factor=2",
+    session_pool: [
+      size: 2,
+      init_timeout: 30_000,
+      timeout: 30_000,
+      checkout_timeout: 30_000
+    ]
+  ],
+  certificate_storage: InsightsAfrika.Certificates.Storage.R2,
+  assessments_storage: InsightsAfrika.Assessments.Storage.R2,
+  pdf_extractor: InsightsAfrika.Assessments.PdfExtractor.PdfToText,
+  question_generator: InsightsAfrika.Assessments.QuestionGenerator.OpenAI,
+  transcriber: InsightsAfrika.Catalog.Transcriber.OpenAI,
+  lecture_question_scorer: InsightsAfrika.Catalog.LectureQuestionScorer.OpenAI,
+  lecture_resource_reader: InsightsAfrika.Assessments.LectureResourceReader.Storage,
+  paystack_api_url: "https://api.paystack.co",
+  paystack_callback_url: "http://localhost:4000/payments/paystack/callback",
+  cloudflare_api_url: "https://api.cloudflare.com",
+  cloudflare_stream_origin: "http://localhost:4000",
+  # Course-channel message side effects (mention/announcement notifications).
+  # `:async` runs them in a supervised task off the sender's request; tests
+  # set `:sync` so assertions see them immediately.
+  channel_side_effects: :async
+
+# Organisation details printed down the left rail of every certificate.
+config :insights_afrika, :certificate_branding,
+  issuer_name: "Insights Afrika Lab",
+  # LinkedIn's numeric Company Page ID (from urn:li:organization:<id> in the
+  # page's source) — lets the "Add to LinkedIn" certificate link create a
+  # verified link to GS1 Kenya's page instead of just prefilling their name
+  # as plain text. See InsightsAfrika.Certificates.linkedin_add_to_profile_url/1.
+  organization_id: 2_463_906,
+  logo_path: "images/insights_afrika/logo.svg",
+  address_lines: [
+    "5th Floor, Nextgen Mall, Mombasa Road",
+    "P.O. Box 3243-00200",
+    "Nairobi, Kenya"
+  ],
+  phone: "+254 709-226-000",
+  email: "hello@insightsafrika.com",
+  website: "www.insightsafrika.com",
+  socials: []
+
+# GS1 identity used to build each certificate's GDTI (see
+# `InsightsAfrika.Certificates.GDTI` and TODO.md's GDTI decisions section). One
+# document type covers both module and course certificates.
+config :insights_afrika, :certificate_gdti,
+  company_prefix: "616700755",
+  document_type: "843"
+
+# ExAws defaults to :hackney; reuse the app's Finch pool instead so hackney
+# (and its `quic` dependency) stays out of the dependency tree.
+config :ex_aws, http_client: InsightsAfrika.ExAws.HttpClient
+
+config :insights_afrika, Oban,
+  repo: InsightsAfrika.Repo,
+  queues: [
+    payments: 10,
+    certificates: 3,
+    mailers: 5,
+    quiz_generation: 2,
+    transcription: 2,
+    default: 10
+  ],
+  plugins: [
+    {Oban.Plugins.Cron,
+     crontab: [
+       {"* * * * *", InsightsAfrika.Payments.Workers.ReconcilePendingPayments},
+       # Re-issues certificates missed by the inline enqueue at completion.
+       {"*/15 * * * *", InsightsAfrika.Certificates.Workers.SweepMissingCertificates},
+       # Each reengagement trigger is a 3-touch sequence (see
+       # InsightsAfrika.Learning's @never_started_touches/@gone_quiet_touches) —
+       # one crontab entry per touch, staggered 15 minutes apart so they
+       # never overlap. Touches 2/3 are gated on the previous touch having
+       # already fired, so running all three daily is harmless: only the
+       # touch(es) actually due that day find any candidates.
+       {"0 9 * * *", InsightsAfrika.Notifications.Workers.SendNeverStartedReengagement,
+        args: %{"touch" => 1}},
+       {"15 9 * * *", InsightsAfrika.Notifications.Workers.SendNeverStartedReengagement,
+        args: %{"touch" => 2}},
+       {"30 9 * * *", InsightsAfrika.Notifications.Workers.SendNeverStartedReengagement,
+        args: %{"touch" => 3}},
+       {"45 9 * * *", InsightsAfrika.Notifications.Workers.SendGoneQuietReengagement,
+        args: %{"touch" => 1}},
+       {"0 10 * * *", InsightsAfrika.Notifications.Workers.SendGoneQuietReengagement,
+        args: %{"touch" => 2}},
+       {"15 10 * * *", InsightsAfrika.Notifications.Workers.SendGoneQuietReengagement,
+        args: %{"touch" => 3}}
+     ]},
+    # Without this, a job that's stuck `executing` (most commonly: the
+    # dev/prod node restarted mid-job, orphaning its DB row with no
+    # process actually running it) sits that way forever — no error, no
+    # retry, nothing for an admin to see or act on. Lifeline periodically
+    # rescues those back to `available` after they've run implausibly
+    # long, discarding them instead if they've already exhausted their
+    # attempts.
+    {Oban.Plugins.Lifeline, rescue_after: :timer.minutes(15)}
+  ]
+
+# Configures the endpoint
+config :insights_afrika, InsightsAfrikaWeb.Endpoint,
+  url: [host: "localhost"],
+  adapter: Bandit.PhoenixAdapter,
+  render_errors: [
+    formats: [html: InsightsAfrikaWeb.ErrorHTML, json: InsightsAfrikaWeb.ErrorJSON],
+    layout: [html: {InsightsAfrikaWeb.Layouts, :root}]
+  ],
+  pubsub_server: InsightsAfrika.PubSub,
+  live_view: [signing_salt: "YpHs4ZS0"]
+
+# Configures the mailer
+#
+# By default it uses the "Local" adapter which stores the emails
+# locally. You can see the emails in your browser, at "/dev/mailbox".
+#
+# For production it's recommended to configure a different adapter
+# at the `config/runtime.exs`.
+config :insights_afrika, :email_delivery_provider, InsightsAfrika.Mailer
+config :insights_afrika, :email_base_url, "https://insightsafrika.com"
+
+config :insights_afrika, InsightsAfrika.Mailer,
+  adapter: Swoosh.Adapters.Local,
+  from: "no-reply@insightsafrika.com",
+  from_name: "Insights Afrika Lab"
+
+# Configure esbuild (the version is required)
+config :esbuild,
+  version: "0.17.11",
+  insights_afrika: [
+    args:
+      ~w(js/app.js --bundle --target=es2017 --outdir=../priv/static/assets --external:/fonts/* --external:/images/*),
+    cd: Path.expand("../assets", __DIR__),
+    env: %{"NODE_PATH" => Path.expand("../deps", __DIR__)}
+  ]
+
+# Configure tailwind (the version is required)
+config :tailwind,
+  version: "3.4.3",
+  insights_afrika: [
+    args: ~w(
+      --config=tailwind.config.js
+      --input=css/app.css
+      --output=../priv/static/assets/app.css
+    ),
+    cd: Path.expand("../assets", __DIR__)
+  ]
+
+# Configures Elixir's Logger
+config :logger, :console,
+  format: "$time $metadata[$level] $message\n",
+  metadata: [:request_id]
+
+# Use Jason for JSON parsing in Phoenix
+config :phoenix, :json_library, Jason
+
+# Import environment specific config. This must remain at the bottom
+# of this file so it overrides the configuration defined above.
+import_config "#{config_env()}.exs"

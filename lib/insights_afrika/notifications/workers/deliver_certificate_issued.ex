@@ -1,0 +1,24 @@
+defmodule InsightsAfrika.Notifications.Workers.DeliverCertificateIssued do
+  @moduledoc false
+
+  use Oban.Worker,
+    queue: :mailers,
+    max_attempts: 10,
+    unique: [period: :infinity, fields: [:worker, :args], keys: [:certificate_id]]
+
+  alias InsightsAfrika.Accounts.UserNotifier
+  alias InsightsAfrika.Certificates
+  alias InsightsAfrika.Repo
+
+  def for_certificate(certificate_id), do: new(%{certificate_id: certificate_id})
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"certificate_id" => certificate_id}}) do
+    certificate =
+      certificate_id
+      |> Certificates.get_certificate!()
+      |> Repo.preload([:user, :course])
+
+    UserNotifier.deliver_certificate_issued(certificate)
+  end
+end

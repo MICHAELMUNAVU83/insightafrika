@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth [scrollbar-gutter:stable]">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="csrf-token" content={get_csrf_token()} />
+    <.live_title
+      default="Insights Afrika Lab"
+      suffix={assigns[:page_title_suffix] || " · Insights Afrika Lab"}
+    >
+      {assigns[:page_title]}
+    </.live_title>
+    <meta
+      name="description"
+      content={
+        assigns[:meta_description] ||
+          "Global South-led monitoring, evaluation and learning for evidence-based decisions and measurable social impact."
+      }
+    />
+    <meta name="robots" content={assigns[:meta_robots] || "noindex, nofollow"} />
+    <link :if={assigns[:canonical_url]} rel="canonical" href={assigns[:canonical_url]} />
+
+    <meta property="og:site_name" content="Insights Afrika Lab" />
+    <meta property="og:type" content={assigns[:og_type] || "website"} />
+    <meta property="og:title" content={assigns[:page_title] || "Insights Afrika Lab"} />
+    <meta
+      property="og:description"
+      content={
+        assigns[:meta_description] ||
+          "Global South-led monitoring, evaluation and learning for evidence-based decisions and measurable social impact."
+      }
+    />
+    <meta :if={assigns[:canonical_url]} property="og:url" content={assigns[:canonical_url]} />
+    <meta
+      property="og:image"
+      content={assigns[:meta_image] || url(~p"/images/insights_afrika/hero.jpg")}
+    />
+    <meta
+      property="og:image:alt"
+      content={assigns[:meta_image_alt] || "Insights Afrika Lab collaborators"}
+    />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={assigns[:page_title] || "Insights Afrika Lab"} />
+    <meta
+      name="twitter:description"
+      content={
+        assigns[:meta_description] ||
+          "Global South-led monitoring, evaluation and learning for evidence-based decisions and measurable social impact."
+      }
+    />
+    <meta
+      name="twitter:image"
+      content={assigns[:meta_image] || url(~p"/images/insights_afrika/hero.jpg")}
+    />
+
+    <link rel="icon" type="image/png" href={~p"/images/insights_afrika/favicon.png"} />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/driver.js@1.3.1/dist/driver.css" />
+    <link phx-track-static rel="stylesheet" href={~p"/assets/app.css"} />
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1" defer>
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/driver.js@1.3.1/dist/driver.js.iife.js" defer>
+    </script>
+    <%!-- render=explicit, not bound to one site key: the v3 site (executed
+    programmatically via grecaptcha.execute) and the v2 fallback checkbox
+    (rendered via grecaptcha.render) share this one script load. --%>
+    <script
+      :if={
+        InsightsAfrika.Security.Captcha.enabled?() or
+          InsightsAfrika.Security.Captcha.v2_enabled?()
+      }
+      src="https://www.google.com/recaptcha/api.js?render=explicit"
+      async
+      defer
+    >
+    </script>
+    <script defer phx-track-static type="text/javascript" src={~p"/assets/app.js"}>
+    </script>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    />
+  </head>
+  <body class="bg-white">
+    {@inner_content}
+  </body>
+</html>
